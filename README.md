@@ -4,9 +4,10 @@
 2. **被测代码**：`code/pipeline/`（流水线与重写采样器 `dcmix/`）。
 论文中的所有数字都可以由这些日志重新算出。
 
-## 1. 日志位置与命名
+## 1. 日志位置
 
 ```
+unzip results_logs.zip        # 解包后生成 results/ab/<实验格>/*.log
 results/ab/<实验格>/ab_<数据集>_<实验臂>_s<种子>.log
 results/ab/<实验格>/<实验格>_<数据集>_<实验臂>_s<种子>.log
 results/ab/lrpilot_P{1,2,3}/*.log       # 学习率试点
@@ -24,7 +25,7 @@ x.tgz                                      # 外部验证逐格报告（解包�
 | `L_gtbool` / `H_gtbool`         | Cora        | 门控掩码消融（不进主判据）     |
 | `lrpilot_P1/P2/P3`              | Cora        | 学习率未透传的归因             |
 
-## 2. 日志里要读的行
+## 2. 日志内容
 
 ```text
 Namespace(...)                       # 第一行：本次运行的完整配置
