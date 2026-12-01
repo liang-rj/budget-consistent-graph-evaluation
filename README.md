@@ -12,8 +12,6 @@ see `data/README.md` for download instructions.
 本包含复现论文全部数字、表格、检查项与插图所需的**必要**代码与数据。
 **不含**数据集（约 593 MB）、模型权重。
 
----
-
 ## 1. 目录结构
 
 ```
