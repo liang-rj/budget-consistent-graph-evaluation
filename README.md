@@ -1,108 +1,59 @@
 # budget-consistent-graph-evaluation
-This is the reproducibility artifact for the manuscript.
-It contains only the code and derived results needed to re-derive every number,
-table, check and figure. Raw datasets are **not** included (public, ~593 MB);
-see `data/README.md` for download instructions.
+本包只包含两类东西：
+1. **原始日志**：每次运行一份 `.log`，含配置、授予数审计、逐种子精度、耗时与峰值内存；
+2. **被测代码**：`code/pipeline/`（流水线与重写采样器 `dcmix/`）。
+论文中的所有数字都可以由这些日志重新算出。
 
- ```bash
- python code/tools/final_check.py    # expected: 21 checks passed / 0 issues
- bash reproduce.sh               # re-derive tables, statistics and figures
- ```
-
-本包含复现论文全部数字、表格、检查项与插图所需的**必要**代码与数据。
-**不含**数据集（约 593 MB）、模型权重。
-
-## 1. 目录结构
+## 1. 日志位置与命名
 
 ```
-code/
-  pipeline/              被测流水线的训练代码
-    dcmix/              重写的采样器实现（M1–M4）
-    layers/ models/ utils/
-  tools/                分析、审计、检查、绘图脚本
-    final_check.py         一致性检查（正文数字/表/图/参考文献）
-    paper_tables.py        正文各表的生成
-    meta_c4.py           合并量与随机效应
-    analysis_unit.py       推断单位对比
-    audit_main480.py       480 次授予数审计
-    audit_bpp*.py          预算实验组与非劣对照
-    recompute_t9*.py       外部验证逐格复算
-    probe_rho.py          预算校准盲性探针
-    lr_pilot_report.py      学习率未透传的归因
-    power_curve.py        功效曲线
-    analyze_factorial.py    决策
-    analyze_dose_scan.py    剂量扫描
-    analyze_graphmix_lam.py  第二条流水线
-    make_figs_bw.py        图打印
-    paper_fig_bw.py        图打印
-  scripts/              启动脚本
-results/
-  ab/                  主实验：逐格报告（.json）、生成表（.md）、逐次运行日志（.log）
-    preregistration.md     预注册
-  external_orig/         外部验证：逐格报告（.json）
-  factorial/            决策汇总（.csv）
-  splits/              少样本划分的指纹（.json）
+results/ab/<实验格>/ab_<数据集>_<实验臂>_s<种子>.log
+results/ab/<实验格>/<实验格>_<数据集>_<实验臂>_s<种子>.log
+results/ab/lrpilot_P{1,2,3}/*.log       # 学习率试点
+results/ab/archive/*.log                   # 早期快照
+x.tgz                                      # 外部验证逐格报告（解包后为 x/*.json）
 ```
 
-## 2. 环境
+| 实验格                          | 数据集      | 说明                           |
+| ------------------------------- | ----------- | ------------------------------ |
+| `L`                             | Cora        | B=20，拆分 10:10               |
+| `H`                             | Cora        | B=40，拆分 30:10               |
+| `cora3s_L` / `cora3s_H`         | Cora 3-shot | 3-shot 对照                    |
+| `citeseer1s_L` / `citeseer1s_H` | Citeseer    | 另一数据集                     |
+| `cora1s_B100a` / `cora1s_B100b` | Cora        | B=100，拆分 50:50 / 75:25      |
+| `L_gtbool` / `H_gtbool`         | Cora        | 门控掩码消融（不进主判据）     |
+| `lrpilot_P1/P2/P3`              | Cora        | 学习率未透传的归因             |
 
-* Python 3.9，PyTorch 1.x + PyTorch Geometric（版本见 `code/pipeline/` 头部注释）
-* 分析脚本只依赖标准库（`json`、`csv`、`math`、`statistics`）
-* 作图需 `matplotlib` 与一款 CJK 衬线字体（Noto Serif CJK SC 或宋体）
-* 复现论文数字不需要 GPU；重跑实验需单卡 GPU
+## 2. 日志里要读的行
 
-## 3. 复现步骤
+```text
+Namespace(...)                       # 第一行：本次运行的完整配置
+[dcmix] audit  : {'n_pairs':20, ...}   # 构造层 B'：n_pairs、per_domain_intra、n_skipped_pairs
+[dcmix] report : {... 'n_subgraphs': 20 ...}  # 消费层 B''：n_subgraphs
+Average Micro:46.70±8.60              # 本次运行的精度（微平均，百分数）
+Macro:44.99±8.60                     # 宏平均
+Elapsed(s):517.8                      # 耗时
+PeakMem(MB):142.8                     # 峰值内存
+```
+
+* **授予量断言**：`audit.n_pairs`（及 `report.n_subgraphs`）应等于该格的 `total_intra + total_inter`；
+* **配对差值**：同格同种子的 `dcmix` 与 `upstream` 两份日志的 `Average Micro` 之差；
+* **推断单位**：一次运行只给一个 `Average Micro`。
+
+## 3. 重跑实验
 
 ```bash
-cd artifact
-pip install matplotlib          # 仅作图需要
-
-# (1) 一致性检查：逐项核对正文、表、图、文献
-python code/tools/final_check.py
-
-# (2) 重新生成正文各表
-python code/tools/paper_tables.py
-
-# (3) 重新计算关键统计量
-python code/tools/meta_c4.py
-python code/tools/analysis_unit.py
-python code/tools/audit_main480.py
-python code/tools/recompute_t9.py
-
-# (4) 重绘插图
-python code/tools/make_figs_bw.py  --outdir paper/zh/fig_new
-python code/tools/paper_fig_bw.py  --out-dir paper/zh/fig_new
+cd code
+bash scripts/run_phaseC.sh        # 主网格
+bash scripts/run_G3_gtbool.sh     # 门控消融
+bash scripts/run_lr_pilot.sh      # 学习率试点
+bash scripts/run_external.sh      # 外部验证
 ```
 
-> 若脚本以 `results/...` 相对路径读取，请在 **包根目录** 下运行。
+每轮运行都会在日志中打印授予量审计；不满足断言即判该次运行无效。
 
-## 4. 数据与结果说明
+## 4. 上游流水线代码
 
-* `results/ab/<cell>_report.json` 是**派生报告**，由逐次运行日志汇总得到，
-  含每个实验格的逐种子配对差、种子级区间、授予数审计结果。
-* `results/ab/<cell>/*.log` 是**逐次运行日志**，每次运行打印物化授予数与学习率断言。
-* 本包收录 **235 个**结果文件与日志；服务器上另有完整的 1400 余次运行日志归档，
-  因体积原因未纳入，审稿需要可提供。
-* `results/ab/preregistration.md` 含冻结日期，其条款禁止用后续数据改写判定规则。
+评测的跨域图混合流水线来自已发表工作（见正文参考文献）。按其论文给出的地址获取后放入 `code/pipeline/` 即可直接运行本仓库的 `dcmix/`。
+本仓库只包含本文新增的 `code/pipeline/dcmix/`（重写的采样器）、原始日志 `results/` 与数据集说明。
 
-## 5. 需要 GPU 重跑才能使用的脚本
-
-以下脚本不参与论文数字的直接复算，需先用 `code/scripts/` 中的启动脚本重跑实验：
-
-| 脚本 | 需要的输入 | 生成方式 |
-|---|---|---|
-| `code/tools/analyze_factorial.py` | `results/factorial/results.csv`（含 `dataset,seed,cell,micro` 列） | `python code/tools/run_factorial.py` |
-| `code/tools/analyze_dose_scan.py` | `results/dose_scan/*.json` | `python code/tools/run_dose_scan.py` |
-| `code/tools/analyze_graphmix_lam.py` | `results/graphmix/results_lam_*.csv` | 第二条流水线的启动脚本 |
-| `code/tools/recompute_t9.py` | `x.tgz`（已附） | 直接运行 |
-
-
-## 6. 第三方代码与引用
-
-`code/pipeline/` 中的训练代码来自已发表的 MDGMIX（ICML 2026，见正文参考文献），不在本仓库的 MIT 授权范围内；本仓库新增的是 `code/pipeline/dcmix/`（重写的采样器）、`code/tools/`、`code/scripts/` 与 `results/`。
-
-* 来源、许可证与修改清单见 **`NOTICE.md`**
-* 若你需要从原始仓库获取该部分代码：`bash code/scripts/fetch_upstream.sh <上游URL> <commit>`
-* 复算论文全部数字**不需要**训练代码，只需 `results/` 与 `code/tools/`
-
-若使用本仓库的协议或结果，请引用本文；若重跑训练，请同时引用上游 MDGMIX 论文。
